@@ -1,11 +1,7 @@
 package com.github.vanes430.zenstart;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -99,9 +95,9 @@ public final class Config {
         Builder b = new Builder();
 
         // --- file layer: zenstart_config/config.yml + flags.txt ---
-        Path configDir = resolveConfigDir();
-        Map<String, String> file = loadFileLayer(configDir);
-        List<String> flagsFileTokens = loadFlagsFile(configDir); // null when flags.txt absent
+        Path configDir = ConfigFiles.resolveConfigDir();
+        Map<String, String> file = ConfigFiles.loadFileLayer(configDir);
+        List<String> flagsFileTokens = ConfigFiles.loadFlagsFile(configDir); // null when flags.txt absent
 
         String modeRaw = pick(file, "mode", "ZENSTART_MODE", "canvas").toLowerCase(Locale.ROOT);
         if (!modeRaw.equals("canvas") && !modeRaw.equals("velocity") && !modeRaw.equals("geyser") && !modeRaw.equals("all")) {
@@ -149,13 +145,13 @@ public final class Config {
         // JVM flags precedence: sysprop/env > flags.txt > config.yml "jvm-flags" > none.
         String jvmOverride = firstNonBlank(System.getProperty("zenstart.jvm.flags"), System.getenv("ZENSTART_JVM_FLAGS"));
         if (jvmOverride != null) {
-            b.jvmFlags = splitFlags(jvmOverride);
+            b.jvmFlags = FlagTokenizer.splitFlags(jvmOverride);
         } else if (flagsFileTokens != null) {
             b.jvmFlags = flagsFileTokens;
         } else {
-            b.jvmFlags = splitFlags(file.getOrDefault("jvm.flags", ""));
+            b.jvmFlags = FlagTokenizer.splitFlags(file.getOrDefault("jvm.flags", ""));
         }
-        b.serverArgs = splitFlags(pick(file, "server.args", "ZENSTART_SERVER_ARGS", ""));
+        b.serverArgs = FlagTokenizer.splitFlags(pick(file, "server.args", "ZENSTART_SERVER_ARGS", ""));
         b.skipUpdate = pickBool(file, "skip.update", "ZENSTART_SKIP_UPDATE", false);
         b.keepBackup = pickBool(file, "keep.backup", "ZENSTART_KEEP_BACKUP", true);
         b.restartExitCode = pickInt(file, "restart.exit.code", "ZENSTART_RESTART_EXIT_CODE", 42);
@@ -182,105 +178,6 @@ public final class Config {
         }
         b.forwardedArgs = List.copyOf(forwarded);
         return new Config(b);
-    }
-
-    private static Path resolveConfigDir() {
-        String d = System.getProperty("zenstart.config.dir");
-        if (d == null || d.isBlank()) {
-            d = System.getenv("ZENSTART_CONFIG_DIR");
-        }
-        if (d == null || d.isBlank()) {
-            d = "zenstart_config";
-        }
-        return Path.of(d.trim());
-    }
-
-    /**
-     * Loads {@code zenstart_config/config.yml} as a flat key/value map
-     * (canonical dotted keys). This is the only file-based config layer.
-     */
-    private static Map<String, String> loadFileLayer(Path configDir) {
-        Map<String, String> file = new HashMap<>();
-        Path yml = configDir.resolve("config.yml");
-        if (Files.isRegularFile(yml)) {
-            try {
-                file.putAll(parseYamlFlat(Files.readAllLines(yml, StandardCharsets.UTF_8)));
-                log("loaded config file " + yml.toAbsolutePath());
-            } catch (IOException e) {
-                log("WARN: cannot read config file " + yml + ": " + e.getMessage());
-            }
-        }
-        return file;
-    }
-
-    /**
-     * Loads {@code zenstart_config/flags.txt}: one flag per line recommended;
-     * blank lines and lines starting with {@code #} are ignored; each line is
-     * tokenised with {@link #splitFlags(String)} (quotes honoured).
-     * Returns {@code null} when the file is absent.
-     */
-    private static List<String> loadFlagsFile(Path configDir) {
-        Path f = configDir.resolve("flags.txt");
-        if (!Files.isRegularFile(f)) {
-            return null;
-        }
-        try {
-            List<String> tokens = new ArrayList<>();
-            for (String line : Files.readAllLines(f, StandardCharsets.UTF_8)) {
-                String t = line.trim();
-                if (t.isEmpty() || t.startsWith("#")) {
-                    continue;
-                }
-                tokens.addAll(splitFlags(t));
-            }
-            log("loaded flags file " + f.toAbsolutePath() + " (" + tokens.size() + " flags)");
-            return List.copyOf(tokens);
-        } catch (IOException e) {
-            log("WARN: cannot read flags file " + f + ": " + e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Minimal flat-YAML reader (no external dependency): {@code key: value}
-     * lines, {@code #} comments, optional single/double quotes around values.
-     * Keys are lower-cased and dashes become dots, so {@code server-jar} and
-     * {@code server.jar} both address the canonical {@code server.jar} key.
-     * Nested structures and lists are intentionally unsupported.
-     */
-    private static Map<String, String> parseYamlFlat(List<String> lines) {
-        Map<String, String> out = new HashMap<>();
-        for (String raw : lines) {
-            String line = raw.strip();
-            if (line.isEmpty() || line.startsWith("#") || line.startsWith("- ")) {
-                continue;
-            }
-            int colon = line.indexOf(':');
-            if (colon <= 0) {
-                log("WARN: ignoring malformed config line: " + line);
-                continue;
-            }
-            String key = line.substring(0, colon).trim().toLowerCase(Locale.ROOT).replace('-', '.');
-            String val = line.substring(colon + 1).trim();
-            boolean quoted = val.length() >= 2
-                    && ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'")));
-            if (!quoted) {
-                int hash = val.indexOf(" #");
-                if (hash >= 0) {
-                    val = val.substring(0, hash).trim();
-                }
-                if (val.startsWith("#")) {
-                    val = "";
-                }
-            }
-            if (val.length() >= 2 && val.startsWith("\"") && val.endsWith("\"")) {
-                val = val.substring(1, val.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\");
-            } else if (val.length() >= 2 && val.startsWith("'") && val.endsWith("'")) {
-                val = val.substring(1, val.length() - 1).replace("''", "'");
-            }
-            out.put(key, val);
-        }
-        return out;
     }
 
     private static String firstNonBlank(String a, String b) {
@@ -310,40 +207,40 @@ public final class Config {
     }
 
     private static Target resolveTarget(Map<String, String> file, String targetMode) {
-        String repo = pickTarget(file, targetMode, "velocity.repo", "geyser.repo", "repo",
-                "ZENSTART_VELOCITY_REPO", "ZENSTART_GEYSER_REPO", "ZENSTART_REPO",
+        String repo = pickTarget(file, targetMode, "canvas.repo", "velocity.repo", "geyser.repo", "repo",
+                "ZENSTART_CANVAS_REPO", "ZENSTART_VELOCITY_REPO", "ZENSTART_GEYSER_REPO", "ZENSTART_REPO",
                 "vanes430/Canvas", "GemstoneGG/Velocity-CTD", "download.geysermc.org");
-        String tag = pickTarget(file, targetMode, "velocity.tag", "geyser.tag", "tag",
-                "ZENSTART_VELOCITY_TAG", "ZENSTART_GEYSER_TAG", "ZENSTART_TAG",
+        String tag = pickTarget(file, targetMode, "canvas.tag", "velocity.tag", "geyser.tag", "tag",
+                "ZENSTART_CANVAS_TAG", "ZENSTART_VELOCITY_TAG", "ZENSTART_GEYSER_TAG", "ZENSTART_TAG",
                 "latest", "latest", "latest");
-        String asset = pickTarget(file, targetMode, "velocity.asset", "geyser.asset", "asset",
-                "ZENSTART_VELOCITY_ASSET", "ZENSTART_GEYSER_ASSET", "ZENSTART_ASSET",
+        String asset = pickTarget(file, targetMode, "canvas.asset", "velocity.asset", "geyser.asset", "asset",
+                "ZENSTART_CANVAS_ASSET", "ZENSTART_VELOCITY_ASSET", "ZENSTART_GEYSER_ASSET", "ZENSTART_ASSET",
                 "*paperclip*.jar", "*fatjar*.jar", "*standalone*.jar");
-        Path jar = Path.of(pickTarget(file, targetMode, "velocity.jar", "geyser.jar", "server.jar",
-                "ZENSTART_VELOCITY_JAR", "ZENSTART_GEYSER_JAR", "ZENSTART_SERVER_JAR",
+        Path jar = Path.of(pickTarget(file, targetMode, "canvas.jar", "velocity.jar", "geyser.jar", "server.jar",
+                "ZENSTART_CANVAS_JAR", "ZENSTART_VELOCITY_JAR", "ZENSTART_GEYSER_JAR", "ZENSTART_SERVER_JAR",
                 "canvas-server/canvas.jar", "velocity/velocity.jar", "geyser/geyser.jar")).toAbsolutePath().normalize();
         // Child working directory: explicit dir (velocity-dir/geyser-dir/server-dir) > the jar's own folder,
         // so data lives beside the jar exactly like a manual "cd <dir> && java -jar <jar>".
-        String explicitDir = pickTargetNullable(file, targetMode, "velocity.dir", "geyser.dir", "server.dir",
-                "ZENSTART_VELOCITY_DIR", "ZENSTART_GEYSER_DIR", "ZENSTART_SERVER_DIR");
+        String explicitDir = pickTargetNullable(file, targetMode, "canvas.dir", "velocity.dir", "geyser.dir", "server.dir",
+                "ZENSTART_CANVAS_DIR", "ZENSTART_VELOCITY_DIR", "ZENSTART_GEYSER_DIR", "ZENSTART_SERVER_DIR");
         Path dir = explicitDir != null
                 ? Path.of(explicitDir).toAbsolutePath().normalize()
                 : (jar.getParent() != null ? jar.getParent() : Path.of(".").toAbsolutePath().normalize());
         // Direct-download source (geyser default; generic source.url works for any target).
-        String directUrl = pickTargetNullable(file, targetMode, null, "geyser.url", "source.url",
-                null, "ZENSTART_GEYSER_URL", "ZENSTART_SOURCE_URL");
+        String directUrl = pickTargetNullable(file, targetMode, null, null, "geyser.url", "source.url",
+                null, null, "ZENSTART_GEYSER_URL", "ZENSTART_SOURCE_URL");
         if (directUrl == null && targetMode.equals("geyser")) {
             directUrl = DEFAULT_GEYSER_URL;
         }
-        String directSha = pickTargetNullable(file, targetMode, null, "geyser.sha256", "source.sha256",
-                null, "ZENSTART_GEYSER_SHA256", "ZENSTART_SOURCE_SHA256");
+        String directSha = pickTargetNullable(file, targetMode, null, null, "geyser.sha256", "source.sha256",
+                null, null, "ZENSTART_GEYSER_SHA256", "ZENSTART_SOURCE_SHA256");
         return new Target(targetMode, repo, tag, asset, jar, dir, directUrl, directSha);
     }
 
-    private static String pickTarget(Map<String, String> file, String mode, String velKey, String geyserKey, String genericKey,
-                                     String velEnv, String geyserEnv, String genericEnv,
+    private static String pickTarget(Map<String, String> file, String mode, String canvasKey, String velKey, String geyserKey, String genericKey,
+                                     String canvasEnv, String velEnv, String geyserEnv, String genericEnv,
                                      String defCanvas, String defVelocity, String defGeyser) {
-        String v = lookupTarget(file, mode, velKey, geyserKey, genericKey, velEnv, geyserEnv, genericEnv);
+        String v = lookupTarget(file, mode, canvasKey, velKey, geyserKey, genericKey, canvasEnv, velEnv, geyserEnv, genericEnv);
         if (v != null) {
             return v;
         }
@@ -354,15 +251,15 @@ public final class Config {
         };
     }
 
-    private static String pickTargetNullable(Map<String, String> file, String mode, String velKey, String geyserKey, String genericKey,
-                                             String velEnv, String geyserEnv, String genericEnv) {
-        return lookupTarget(file, mode, velKey, geyserKey, genericKey, velEnv, geyserEnv, genericEnv);
+    private static String pickTargetNullable(Map<String, String> file, String mode, String canvasKey, String velKey, String geyserKey, String genericKey,
+                                             String canvasEnv, String velEnv, String geyserEnv, String genericEnv) {
+        return lookupTarget(file, mode, canvasKey, velKey, geyserKey, genericKey, canvasEnv, velEnv, geyserEnv, genericEnv);
     }
 
-    private static String lookupTarget(Map<String, String> file, String mode, String velKey, String geyserKey, String genericKey,
-                                       String velEnv, String geyserEnv, String genericEnv) {
-        String specificKey = mode.equals("velocity") ? velKey : mode.equals("geyser") ? geyserKey : null;
-        String specificEnv = mode.equals("velocity") ? velEnv : mode.equals("geyser") ? geyserEnv : null;
+    private static String lookupTarget(Map<String, String> file, String mode, String canvasKey, String velKey, String geyserKey, String genericKey,
+                                       String canvasEnv, String velEnv, String geyserEnv, String genericEnv) {
+        String specificKey = mode.equals("velocity") ? velKey : mode.equals("geyser") ? geyserKey : canvasKey;
+        String specificEnv = mode.equals("velocity") ? velEnv : mode.equals("geyser") ? geyserEnv : canvasEnv;
         String v;
         if (specificKey != null) {
             v = System.getProperty("zenstart." + specificKey);
@@ -419,60 +316,6 @@ public final class Config {
             return Path.of(home, "bin", exe).toString();
         }
         return exe;
-    }
-
-    /**
-     * Splits a flags string on whitespace, honouring single/double quotes.
-     * Double-quoted segments keep their content without the quotes; a backslash
-     * escapes the next character inside double quotes.
-     */
-    public static List<String> splitFlags(String s) {
-        List<String> out = new ArrayList<>();
-        if (s == null || s.isBlank()) {
-            return List.of();
-        }
-        StringBuilder cur = new StringBuilder();
-        boolean inSingle = false;
-        boolean inDouble = false;
-        boolean escaped = false;
-        boolean has = false;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (escaped) {
-                cur.append(c);
-                escaped = false;
-                has = true;
-                continue;
-            }
-            if (inDouble && c == '\\') {
-                escaped = true;
-                continue;
-            }
-            if (c == '\'' && !inDouble) {
-                inSingle = !inSingle;
-                has = true;
-                continue;
-            }
-            if (c == '"' && !inSingle) {
-                inDouble = !inDouble;
-                has = true;
-                continue;
-            }
-            if (!inSingle && !inDouble && Character.isWhitespace(c)) {
-                if (has) {
-                    out.add(cur.toString());
-                    cur.setLength(0);
-                    has = false;
-                }
-                continue;
-            }
-            cur.append(c);
-            has = true;
-        }
-        if (has) {
-            out.add(cur.toString());
-        }
-        return List.copyOf(out);
     }
 
     static void log(String msg) {

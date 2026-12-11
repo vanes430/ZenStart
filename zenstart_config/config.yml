@@ -1,10 +1,10 @@
 # ZenStart configuration.
 mode: canvas
-repo: vanes430/Canvas
-tag: latest
-asset: "*paperclip*.jar"
-server-jar: canvas-server/canvas.jar
-server-dir: canvas-server
+canvas-repo: vanes430/Canvas
+canvas-tag: latest
+canvas-asset: "*paperclip*.jar"
+canvas-jar: canvas-server/canvas.jar
+canvas-dir: canvas-server
 jdk-url: https://corretto.aws/downloads/latest/amazon-corretto-25-x64-linux-jdk.tar.gz
 jdk-dir: zenstart_jdk
 skip-update: false

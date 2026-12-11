@@ -156,17 +156,17 @@ then exits ZenStart. In multi-target mode every
 child log line is also reprinted with a `[canvas]` / `[velocity]` /
 `[geyser]` prefix so the shared console stays readable; single-target
 modes keep the server's raw console output untouched.
-Mode-specific keys (`velocity.repo`, `velocity.tag`, `velocity.asset`,
-`velocity.jar`, `velocity.dir`) override the generic keys in velocity
-mode; generic keys override the mode defaults everywhere.
+Mode-specific keys (`canvas.repo`, `velocity.repo`, `geyser.url`, …)
+override the generic keys (`repo`, `server.jar`, …) in their mode;
+generic keys override the mode defaults everywhere.
 
 | Key | Env | Default |
 |---|---|---|
-| `repo` | `ZENSTART_REPO` | `vanes430/Canvas` |
-| `tag` | `ZENSTART_TAG` | `latest` |
-| `asset` | `ZENSTART_ASSET` | `*paperclip*.jar` |
-| `server.jar` | `ZENSTART_SERVER_JAR` | `canvas-server/canvas.jar` |
-| `server.dir` | `ZENSTART_SERVER_DIR` | server jar's folder (default: `canvas-server`) |
+| `canvas.repo` | `ZENSTART_CANVAS_REPO` | `vanes430/Canvas` |
+| `canvas.tag` | `ZENSTART_CANVAS_TAG` | `latest` |
+| `canvas.asset` | `ZENSTART_CANVAS_ASSET` | `*paperclip*.jar` |
+| `canvas.jar` | `ZENSTART_CANVAS_JAR` | `canvas-server/canvas.jar` |
+| `canvas.dir` | `ZENSTART_CANVAS_DIR` | `canvas-server` |
 | `mode` | `ZENSTART_MODE` | `canvas` (or `velocity` / `geyser` / `all` = all three at once) |
 | `velocity.repo` | `ZENSTART_VELOCITY_REPO` | `GemstoneGG/Velocity-CTD` (velocity mode) |
 | `velocity.tag` | `ZENSTART_VELOCITY_TAG` | `latest` |

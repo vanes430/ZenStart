@@ -125,7 +125,8 @@ public final class Updater {
                 .timeout(Duration.ofSeconds(30))
                 .header("User-Agent", "ZenStart/1.0")
                 .header("Accept", "application/vnd.github+json")
-                .header("X-GitHub-Api-Version", "2022-11-28");
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("Accept-Encoding", "identity");
         if (cfg.githubToken != null) {
             rb.header("Authorization", "Bearer " + cfg.githubToken);
         }
@@ -138,7 +139,14 @@ public final class Updater {
         String metaUrl = metadataUrlFor(t.directUrl());
         if (metaUrl != null) {
             try {
-                HttpResponse<String> resp = getReleaseJson(metaUrl);
+                // Plain request on purpose: the GitHub-specific Accept headers
+                // make non-GitHub metadata servers (e.g. GeyserMC) answer 406.
+                HttpRequest mreq = HttpRequest.newBuilder(URI.create(metaUrl))
+                        .timeout(Duration.ofSeconds(30))
+                        .header("User-Agent", "ZenStart/1.0")
+                        .header("Accept", "application/json")
+                        .GET().build();
+                HttpResponse<String> resp = http.send(mreq, HttpResponse.BodyHandlers.ofString());
                 if (resp.statusCode() == 200 && resp.body() != null) {
                     String body = resp.body();
                     int at = body.indexOf("\"standalone\"");
