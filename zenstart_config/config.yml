@@ -5,7 +5,7 @@
 repo: vanes430/Canvas
 tag: latest
 asset: "*paperclip*.jar"
-server-jar: canvas.jar
+server-jar: canvas-server/canvas.jar
 # java-path: /opt/graalvm-25/bin/java
 # Mandatory portable JDK: Amazon Corretto 25, auto-provisioned into
 # ./zenstart_jdk on first launch (use when the panel image's Java is not the
@@ -14,6 +14,7 @@ server-jar: canvas.jar
 # "jdk-url: none" to use the image/system java instead. When jdk-url is set,
 # java-path defaults to zenstart_jdk/bin/java.
 jdk-url: https://corretto.aws/downloads/latest/amazon-corretto-25-x64-linux-jdk.tar.gz
+jdk-dir: zenstart_jdk
 
 skip-update: false
 keep-backup: true

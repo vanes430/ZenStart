@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * ZenStart entry point: an auto-updating launcher/supervisor that replaces
- * the server jar ({@code canvas.jar} by default) as the process started by the panel.
+ * the server jar ({@code canvas-server/canvas.jar} by default) as the process started by the panel.
  *
  * Each (re)launch first makes sure the server jar matches the wanted GitHub
  * release (see {@link Updater}), then spawns the real server as a child
@@ -205,7 +205,7 @@ public final class Main {
 
     private static void printUsage() {
         System.out.println("""
-                ZenStart %s - auto-updating launcher/supervisor (default server jar: canvas.jar)
+                ZenStart %s - auto-updating launcher/supervisor (default server jar: canvas-server/canvas.jar)
 
                 Usage:
                   java -jar ZenStart.jar [options] [server args...]
@@ -230,7 +230,7 @@ public final class Main {
                   zenstart.repo          GitHub repo (default: vanes430/Canvas)
                   zenstart.tag           release tag (default: latest)
                   zenstart.asset         asset glob (default: *paperclip*.jar)
-                  zenstart.server.jar    server jar path (default: canvas.jar)
+                  zenstart.server.jar    server jar path (default: canvas-server/canvas.jar)
                   zenstart.java.path     java executable for the child (default: current JVM's java;
                                          or zenstart_jdk/bin/java when jdk.url is set)
                   zenstart.jdk.url       portable JDK tar.gz to auto-provision into the volume

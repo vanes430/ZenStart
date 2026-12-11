@@ -1,7 +1,7 @@
 # ZenStart
 
 Auto-updating launcher/supervisor that **replaces the server jar
-(`canvas.jar` by default) as the process
+(`canvas-server/canvas.jar` by default) as the process
 the panel starts**. On every launch (and on every supervised restart) ZenStart
 checks the tracked GitHub release, verifies the jar's SHA-256 against the
 digest published with the release asset, atomically swaps it in when it
@@ -30,7 +30,8 @@ to the server gracefully.
 ## Quick start (Pterodactyl-style volume)
 
 1. Build: `./gradlew clean jar` → `build/libs/ZenStart-1.0.0.jar`
-2. Put `ZenStart.jar` in the server volume (next to `canvas.jar`).
+2. Put `ZenStart.jar` in the server volume (the Canvas jar itself lives
+   in the `canvas-server/` subfolder, created automatically).
 3. Create a `zenstart_config/` folder next to the jar with `config.yml`
    (settings) and `flags.txt` (child JVM flags, one per line) — copy the
    sample folder from this repo:
@@ -42,7 +43,7 @@ to the server gracefully.
    ```
 
 4. Change the panel startup command from
-   `java -Xms… -Xmx… -jar canvas.jar nogui` to:
+   `java -Xms… -Xmx… -jar canvas-server/canvas.jar nogui` to:
 
    ```bash
    java -jar ZenStart.jar
@@ -67,8 +68,11 @@ environment (the file lives on the same volume).
 
 ## Pterodactyl (container) notes
 
-- `ZenStart.jar`, `zenstart_config/`, and `canvas.jar` live in the server
-  volume (`/home/container` inside the container). Everything in
+- `ZenStart.jar` and `zenstart_config/` live in the volume root
+  (`/home/container` inside the container); `canvas.jar` lives in its
+  `canvas-server/` subfolder and the provisioned JDK in the separate
+  `zenstart_jdk/` folder — both created automatically on first launch.
+  Everything in
   `config.yml` is **container-relative** — never put host paths from the
   build machine (e.g. `/opt/graalvm-25`) in the shipped config.
 - Leave `java-path` unset in the deployed config: ZenStart defaults to its
@@ -125,7 +129,7 @@ defaults to `./zenstart_config` and can be overridden with
 | `repo` | `ZENSTART_REPO` | `vanes430/Canvas` |
 | `tag` | `ZENSTART_TAG` | `latest` |
 | `asset` | `ZENSTART_ASSET` | `*paperclip*.jar` |
-| `server.jar` | `ZENSTART_SERVER_JAR` | `canvas.jar` |
+| `server.jar` | `ZENSTART_SERVER_JAR` | `canvas-server/canvas.jar` |
 | `java.path` | `ZENSTART_JAVA` | current JVM's `java` (or `zenstart_jdk/bin/java` when `jdk.url` is set) |
 | `jdk.url` | `ZENSTART_JDK_URL` | Amazon Corretto 25 `latest` URL (mandatory vendor; `none` disables provisioning) |
 | `jdk.sha256` | `ZENSTART_JDK_SHA256` | _(empty)_ — optional pin; empty follows the URL as-is (no pin) |

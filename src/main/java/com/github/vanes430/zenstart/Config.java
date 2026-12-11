@@ -92,7 +92,7 @@ public final class Config {
         b.repo = pick(file, "repo", "ZENSTART_REPO", "vanes430/Canvas");
         b.tag = pick(file, "tag", "ZENSTART_TAG", "latest");
         b.assetPattern = pick(file, "asset", "ZENSTART_ASSET", "*paperclip*.jar");
-        b.serverJar = Path.of(pick(file, "server.jar", "ZENSTART_SERVER_JAR", "canvas.jar")).toAbsolutePath().normalize();
+        b.serverJar = Path.of(pick(file, "server.jar", "ZENSTART_SERVER_JAR", "canvas-server/canvas.jar")).toAbsolutePath().normalize();
         String jdkRaw = pickNullable(file, "jdk.url", "ZENSTART_JDK_URL");
         if (jdkRaw != null && (jdkRaw.equalsIgnoreCase("none") || jdkRaw.equalsIgnoreCase("off")
                 || jdkRaw.equalsIgnoreCase("disabled") || jdkRaw.equalsIgnoreCase("system"))) {
