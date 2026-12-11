@@ -235,7 +235,7 @@ public final class Main {
                                          or zenstart_jdk/bin/java when jdk.url is set)
                   zenstart.jdk.url       portable JDK tar.gz to auto-provision into the volume
                                          (default: Amazon Corretto 25 latest; "none" disables)
-                  zenstart.jdk.sha256    expected SHA-256 (pinned to the current Corretto build by default)
+                  zenstart.jdk.sha256    expected SHA-256 (optional; empty = follow the URL as-is, no pin)
                   zenstart.jdk.dir       extraction dir for the bundled JDK (default: zenstart_jdk)
                   zenstart.jvm.flags     JVM flags for the CHILD server (flags.txt wins over config.yml)
                   zenstart.server.args   server args (e.g. nogui)

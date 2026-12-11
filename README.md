@@ -128,7 +128,7 @@ defaults to `./zenstart_config` and can be overridden with
 | `server.jar` | `ZENSTART_SERVER_JAR` | `canvas.jar` |
 | `java.path` | `ZENSTART_JAVA` | current JVM's `java` (or `zenstart_jdk/bin/java` when `jdk.url` is set) |
 | `jdk.url` | `ZENSTART_JDK_URL` | Amazon Corretto 25 `latest` URL (mandatory vendor; `none` disables provisioning) |
-| `jdk.sha256` | `ZENSTART_JDK_SHA256` | pinned to the current Corretto build when the default URL is used |
+| `jdk.sha256` | `ZENSTART_JDK_SHA256` | _(empty)_ — optional pin; empty follows the URL as-is (no pin) |
 | `jdk.dir` | `ZENSTART_JDK_DIR` | `zenstart_jdk` |
 | `jvm.flags` | `ZENSTART_JVM_FLAGS` | _(empty)_ — but see `flags.txt` below |
 | `server.args` | `ZENSTART_SERVER_ARGS` | _(empty)_ |
@@ -150,20 +150,20 @@ access needed:
 ```yaml
 # zenstart_config/config.yml (defaults set in code; shown for clarity)
 jdk-url: https://corretto.aws/downloads/latest/amazon-corretto-25-x64-linux-jdk.tar.gz
-jdk-sha256: 8d2be3f035dbdb7f7475e2f7009b7dc20683bfc351ad41064218c8de596c9644
 ```
 
-On first launch ZenStart downloads the tarball, verifies its SHA-256,
-extracts it into `zenstart_jdk/` in the volume, and launches the server
-with `zenstart_jdk/bin/java`. Later starts reuse it as-is. Notes:
+On first launch ZenStart downloads the tarball (verifying its SHA-256 only
+when `jdk-sha256` is configured), extracts it into `zenstart_jdk/` in the
+volume, and launches the server with `zenstart_jdk/bin/java`. Later starts
+reuse it as-is. Notes:
 
-- The default URL is Amazon's mutable `latest` alias with the SHA-256
-  pinned to the current build (25.0.5.1.2). When Corretto rolls a new
-  build, verification **fails closed** — update `jdk-sha256` (and the
-  ZenStart release) together. For other vendors, pin a versioned tarball
-  URL + its SHA-256. With no `jdk-sha256` configured for a custom URL,
-  ZenStart tries the `<url>.sha256` sidecar, then warns and proceeds
-  unverified.
+- The default URL is Amazon's mutable `latest` alias, followed directly
+  with **no hash pinning** — a fresh install always gets whatever Corretto
+  25 build is current then. Pin `jdk-sha256` together with a versioned
+  tarball URL only if byte-exact pinning is wanted. With no `jdk-sha256`
+  configured for a custom URL, ZenStart tries the `<url>.sha256` sidecar,
+  then warns and proceeds unverified (Corretto publishes no sidecar for
+  the `latest` alias).
 - Set `jdk-url: none` to disable provisioning entirely and use the
   image/system Java (`java-path` then defaults to the launcher JVM's java).
 - The provisioned JDK counts against the server's disk quota

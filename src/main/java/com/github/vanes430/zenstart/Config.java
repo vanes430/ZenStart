@@ -30,15 +30,13 @@ import java.util.Properties;
 public final class Config {
 
     /**
-     * Mandatory portable-JDK source: Amazon Corretto 25 (latest alias).
-     * The SHA-256 pins the current build behind that alias (25.0.5.1.2);
-     * when Corretto rolls a new build the mismatch fails closed and both
-     * values must be updated together. Opt out with {@code jdk-url: none}.
+     * Mandatory portable-JDK source: Amazon Corretto 25 (latest alias),
+     * fetched as-is with no hash pinning by default. Opt out with
+     * {@code jdk-url: none}; pin {@code jdk-sha256} only together with a
+     * versioned tarball URL if byte-exact pinning is wanted.
      */
     public static final String DEFAULT_JDK_URL =
             "https://corretto.aws/downloads/latest/amazon-corretto-25-x64-linux-jdk.tar.gz";
-    public static final String DEFAULT_JDK_SHA256 =
-            "8d2be3f035dbdb7f7475e2f7009b7dc20683bfc351ad41064218c8de596c9644";
 
     public final String repo;
     public final String tag;
@@ -104,10 +102,7 @@ public final class Config {
         } else {
             b.jdkUrl = DEFAULT_JDK_URL; // mandatory vendor: Amazon Corretto 25
         }
-        b.jdkSha256 = pickNullable(file, "jdk.sha256", "ZENSTART_JDK_SHA256");
-        if (b.jdkSha256 == null && DEFAULT_JDK_URL.equals(b.jdkUrl)) {
-            b.jdkSha256 = DEFAULT_JDK_SHA256;
-        }
+        b.jdkSha256 = pickNullable(file, "jdk.sha256", "ZENSTART_JDK_SHA256"); // optional pin; null = follow URL as-is
         b.jdkDir = Path.of(pick(file, "jdk.dir", "ZENSTART_JDK_DIR", "zenstart_jdk")).toAbsolutePath().normalize();
         // Java resolution: explicit java-path > bundled JDK in volume (jdk.dir) > this JVM's java.
         String explicitJava = pickNullable(file, "java.path", "ZENSTART_JAVA");
