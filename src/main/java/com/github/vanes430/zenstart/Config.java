@@ -1,8 +1,6 @@
 package com.github.vanes430.zenstart;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,7 +9,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Properties;
 
 /**
  * ZenStart configuration.
@@ -21,8 +18,7 @@ import java.util.Properties;
  * ({@code ZENSTART_*} / {@code GH_TOKEN} for the token), then the files in
  * {@code ./zenstart_config/} ({@code config.yml} for settings,
  * {@code flags.txt} for the child JVM flags; directory overridable via
- * {@code -Dzenstart.config.dir} / {@code ZENSTART_CONFIG_DIR}), then a legacy
- * {@code zenstart.properties} in the working directory, then built-in defaults.
+ * {@code -Dzenstart.config.dir} / {@code ZENSTART_CONFIG_DIR}), then built-in defaults.
  *
  * The GitHub token is intentionally <b>never</b> read from a file: only from the
  * environment, so it is never persisted next to the server.
@@ -102,8 +98,7 @@ public final class Config {
     public static Config load(String[] args) {
         Builder b = new Builder();
 
-        // --- file layer: zenstart_config/config.yml + flags.txt
-        //     (legacy zenstart.properties in cwd still honoured as fallback, lowest) ---
+        // --- file layer: zenstart_config/config.yml + flags.txt ---
         Path configDir = resolveConfigDir();
         Map<String, String> file = loadFileLayer(configDir);
         List<String> flagsFileTokens = loadFlagsFile(configDir); // null when flags.txt absent
@@ -194,15 +189,6 @@ public final class Config {
         if (d == null || d.isBlank()) {
             d = System.getenv("ZENSTART_CONFIG_DIR");
         }
-        if ((d == null || d.isBlank())) {
-            String c = System.getProperty("zenstart.config");
-            if (c == null || c.isBlank()) {
-                c = System.getenv("ZENSTART_CONFIG");
-            }
-            if (c != null && !c.isBlank() && Files.isDirectory(Path.of(c.trim()))) {
-                d = c;
-            }
-        }
         if (d == null || d.isBlank()) {
             d = "zenstart_config";
         }
@@ -210,25 +196,11 @@ public final class Config {
     }
 
     /**
-     * Loads the file layer as a flat key/value map (canonical dotted keys):
-     * legacy {@code zenstart.properties} first (lowest), then
-     * {@code zenstart_config/config.yml} on top of it.
+     * Loads {@code zenstart_config/config.yml} as a flat key/value map
+     * (canonical dotted keys). This is the only file-based config layer.
      */
     private static Map<String, String> loadFileLayer(Path configDir) {
         Map<String, String> file = new HashMap<>();
-        Path legacy = Path.of("zenstart.properties");
-        if (Files.isRegularFile(legacy)) {
-            try (Reader r = Files.newBufferedReader(legacy, StandardCharsets.UTF_8)) {
-                Properties p = new Properties();
-                p.load(r);
-                for (String name : p.stringPropertyNames()) {
-                    file.put(name, p.getProperty(name));
-                }
-                log("loaded legacy config file " + legacy.toAbsolutePath() + " (prefer zenstart_config/config.yml)");
-            } catch (IOException e) {
-                log("WARN: cannot read legacy config file " + legacy + ": " + e.getMessage());
-            }
-        }
         Path yml = configDir.resolve("config.yml");
         if (Files.isRegularFile(yml)) {
             try {

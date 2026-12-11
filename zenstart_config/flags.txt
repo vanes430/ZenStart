@@ -1,5 +1,4 @@
-# JVM flags for the child server process (NOT for ZenStart itself).
-# One flag per line recommended; blank lines and lines starting with # are ignored.
+# JVM flags for the child server process, one per line.
 -Xms1G
 -Xmx8G
 -XX:+UseG1GC

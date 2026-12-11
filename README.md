@@ -129,8 +129,7 @@ quotes around values supported). Keys use dashes in YAML (`server-jar`,
 
 Precedence (highest wins): `-Dzenstart.*` system properties →
 `ZENSTART_*` environment variables → `zenstart_config/flags.txt`
-(child JVM flags only) + `config.yml` → legacy `./zenstart.properties`
-(still honoured as fallback) → built-in defaults. The config directory
+(child JVM flags only) + `config.yml` → built-in defaults. The config directory
 defaults to `./zenstart_config` and can be overridden with
 `-Dzenstart.config.dir` / `ZENSTART_CONFIG_DIR`.
 

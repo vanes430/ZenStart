@@ -661,7 +661,7 @@ public final class Main {
 
                 Configuration (highest wins): -Dzenstart.* > ZENSTART_* env >
                   zenstart_config/flags.txt (JVM flags only) + zenstart_config/config.yml >
-                  legacy zenstart.properties > defaults. Config dir defaults to ./zenstart_config
+                  built-in defaults. Config dir defaults to ./zenstart_config
                   (override: -Dzenstart.config.dir / ZENSTART_CONFIG_DIR).
                   zenstart.mode          target server(s): canvas (default), velocity, geyser or all (all three at once)
                   zenstart.repo          GitHub repo (default: vanes430/Canvas; velocity: GemstoneGG/Velocity-CTD)
