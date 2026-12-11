@@ -148,7 +148,10 @@ from a fresh start — Canvas, Velocity and Geyser each in their own
 folder, sharing the one provisioned JDK; the global touch file
 restarts all of them, `zenstart-<target>.restart` restarts just one,
 and console lines broadcast to every server (prefix `canvas:` /
-`velocity:` / `geyser:` to address only one).
+`velocity:` / `geyser:` to address only one). In multi-target mode every
+child log line is also reprinted with a `[canvas]` / `[velocity]` /
+`[geyser]` prefix so the shared console stays readable; single-target
+modes keep the server's raw console output untouched.
 Mode-specific keys (`velocity.repo`, `velocity.tag`, `velocity.asset`,
 `velocity.jar`, `velocity.dir`) override the generic keys in velocity
 mode; generic keys override the mode defaults everywhere.

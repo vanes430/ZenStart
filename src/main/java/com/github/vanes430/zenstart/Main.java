@@ -45,6 +45,7 @@ public final class Main {
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final Pattern ROUTE_RE = Pattern.compile("(?i)^(canvas|velocity|geyser):\\s?(.*)$");
+    private static final Object OUT_LOCK = new Object();
 
     private final AtomicBoolean shuttingDown = new AtomicBoolean(false);
     private final List<ChildState> states = new ArrayList<>();
@@ -205,8 +206,7 @@ public final class Main {
             pb.directory(t.serverDir().toFile());
             if (multi) {
                 pb.redirectInput(ProcessBuilder.Redirect.PIPE);
-                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                pb.redirectErrorStream(true); // merged stdout+stderr pipe, reprinted with a [target] prefix
             } else {
                 pb.inheritIO();
             }
@@ -220,6 +220,9 @@ public final class Main {
             }
             state.process = p;
             state.stdin = multi ? p.getOutputStream() : null;
+            if (multi) {
+                startOutputPrefixer(state);
+            }
             if (state.restartRequested.get()) {
                 p.destroy();
             }
@@ -308,6 +311,32 @@ public final class Main {
             escalator.setDaemon(true);
             escalator.start();
         }
+    }
+
+    /**
+     * Multi-target mode only: forwards the child's merged stdout+stderr line by
+     * line with a {@code [<target>]} prefix, so Canvas/Velocity/Geyser logs stay
+     * distinguishable in the shared panel console. Lines are printed atomically
+     * (single lock) so concurrent servers cannot interleave mid-line.
+     */
+    private void startOutputPrefixer(ChildState state) {
+        Process p = state.process;
+        String prefix = "[" + state.target.name() + "] ";
+        Thread t = new Thread(() -> {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    synchronized (OUT_LOCK) {
+                        System.out.println(prefix + line);
+                        System.out.flush();
+                    }
+                }
+            } catch (IOException ignored) {
+                // child stream closed (process exited) - normal end of the forwarder
+            }
+        }, "zenstart-out-" + state.target.name());
+        t.setDaemon(true);
+        t.start();
     }
 
     private void pumpStdin() {
