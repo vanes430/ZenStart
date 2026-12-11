@@ -148,7 +148,12 @@ from a fresh start — Canvas, Velocity and Geyser each in their own
 folder, sharing the one provisioned JDK; the global touch file
 restarts all of them, `zenstart-<target>.restart` restarts just one,
 and console lines must name their target (`canvas list` or `canvas:list`;
-untargeted lines are rejected, never broadcast). In multi-target mode every
+untargeted lines are rejected, never broadcast). Lifecycle lines are
+intercepted by ZenStart itself: `canvas:stop` sends Ctrl+C (SIGINT) to
+that server only, `restart` waits for a full stop plus a 3-second pause
+before relaunching it, `start` launches a stopped target, and plain
+`exit` Ctrl+C's every running server, waits for all of them to stop,
+then exits ZenStart. In multi-target mode every
 child log line is also reprinted with a `[canvas]` / `[velocity]` /
 `[geyser]` prefix so the shared console stays readable; single-target
 modes keep the server's raw console output untouched.
