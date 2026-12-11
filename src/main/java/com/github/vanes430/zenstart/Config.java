@@ -42,6 +42,7 @@ public final class Config {
     public final String tag;
     public final String assetPattern;
     public final Path serverJar;
+    public final Path serverDir;
     public final String javaPath;
     public final List<String> jvmFlags;
     public final List<String> serverArgs;
@@ -63,6 +64,7 @@ public final class Config {
         this.tag = b.tag;
         this.assetPattern = b.assetPattern;
         this.serverJar = b.serverJar;
+        this.serverDir = b.serverDir;
         this.javaPath = b.javaPath;
         this.jvmFlags = b.jvmFlags;
         this.serverArgs = b.serverArgs;
@@ -93,6 +95,16 @@ public final class Config {
         b.tag = pick(file, "tag", "ZENSTART_TAG", "latest");
         b.assetPattern = pick(file, "asset", "ZENSTART_ASSET", "*paperclip*.jar");
         b.serverJar = Path.of(pick(file, "server.jar", "ZENSTART_SERVER_JAR", "canvas-server/canvas.jar")).toAbsolutePath().normalize();
+        // Child working directory: explicit server-dir > the jar's own folder
+        // (default canvas-server/), so world/plugins/config live beside the jar
+        // exactly like a manual "cd canvas-server && java -jar canvas.jar".
+        String explicitServerDir = pickNullable(file, "server.dir", "ZENSTART_SERVER_DIR");
+        if (explicitServerDir != null) {
+            b.serverDir = Path.of(explicitServerDir).toAbsolutePath().normalize();
+        } else {
+            Path parent = b.serverJar.getParent();
+            b.serverDir = parent != null ? parent : Path.of(".").toAbsolutePath().normalize();
+        }
         String jdkRaw = pickNullable(file, "jdk.url", "ZENSTART_JDK_URL");
         if (jdkRaw != null && (jdkRaw.equalsIgnoreCase("none") || jdkRaw.equalsIgnoreCase("off")
                 || jdkRaw.equalsIgnoreCase("disabled") || jdkRaw.equalsIgnoreCase("system"))) {
@@ -401,6 +413,7 @@ public final class Config {
         String tag;
         String assetPattern;
         Path serverJar;
+        Path serverDir;
         String javaPath;
         List<String> jvmFlags;
         List<String> serverArgs;

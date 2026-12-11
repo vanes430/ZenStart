@@ -12,6 +12,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * ZenStart entry point: an auto-updating launcher/supervisor that replaces
  * the server jar ({@code canvas-server/canvas.jar} by default) as the process started by the panel.
+ * The child runs with working directory {@code server-dir} (default: the jar's
+ * folder), so world/plugins/config live beside the jar exactly like
+ * {@code cd canvas-server && java -jar canvas.jar}.
  *
  * Each (re)launch first makes sure the server jar matches the wanted GitHub
  * release (see {@link Updater}), then spawns the real server as a child
@@ -118,9 +121,11 @@ public final class Main {
             cmd.add(cfg.serverJar.toString());
             cmd.addAll(cfg.serverArgs);
             cmd.addAll(cfg.forwardedArgs);
-            log("launching: " + String.join(" ", cmd));
+            Files.createDirectories(cfg.serverDir);
+            log("launching in " + cfg.serverDir + ": " + String.join(" ", cmd));
 
             ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.directory(cfg.serverDir.toFile());
             pb.inheritIO();
             Process p;
             try {
@@ -231,6 +236,7 @@ public final class Main {
                   zenstart.tag           release tag (default: latest)
                   zenstart.asset         asset glob (default: *paperclip*.jar)
                   zenstart.server.jar    server jar path (default: canvas-server/canvas.jar)
+                  zenstart.server.dir    child working directory (default: the server jar's folder)
                   zenstart.java.path     java executable for the child (default: current JVM's java;
                                          or zenstart_jdk/bin/java when jdk.url is set)
                   zenstart.jdk.url       portable JDK tar.gz to auto-provision into the volume

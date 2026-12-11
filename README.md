@@ -30,8 +30,11 @@ to the server gracefully.
 ## Quick start (Pterodactyl-style volume)
 
 1. Build: `./gradlew clean jar` → `build/libs/ZenStart-1.0.0.jar`
-2. Put `ZenStart.jar` in the server volume (the Canvas jar itself lives
-   in the `canvas-server/` subfolder, created automatically).
+2. Put `ZenStart.jar` in the server volume. The Canvas jar and **all
+   server data** (`world/`, `plugins/`, `config/`, `server.properties`, …)
+   live in the `canvas-server/` subfolder (created automatically);
+   ZenStart launches the server from there, like
+   `cd canvas-server && java -jar canvas.jar`.
 3. Create a `zenstart_config/` folder next to the jar with `config.yml`
    (settings) and `flags.txt` (child JVM flags, one per line) — copy the
    sample folder from this repo:
@@ -68,10 +71,13 @@ environment (the file lives on the same volume).
 
 ## Pterodactyl (container) notes
 
-- `ZenStart.jar` and `zenstart_config/` live in the volume root
-  (`/home/container` inside the container); `canvas.jar` lives in its
-  `canvas-server/` subfolder and the provisioned JDK in the separate
-  `zenstart_jdk/` folder — both created automatically on first launch.
+- `ZenStart.jar`, `zenstart_config/` and `zenstart_jdk/` live in the
+  volume root (`/home/container` inside the container); `canvas.jar`
+  and **all server data** (`world/`, `plugins/`, `config/`,
+  `server.properties`, …) live in the `canvas-server/` subfolder.
+  ZenStart launches the server with that folder as its working
+  directory — exactly like `cd canvas-server && java -jar canvas.jar` —
+  so everything stays together and nothing is written to the root.
   Everything in
   `config.yml` is **container-relative** — never put host paths from the
   build machine (e.g. `/opt/graalvm-25`) in the shipped config.
@@ -130,6 +136,7 @@ defaults to `./zenstart_config` and can be overridden with
 | `tag` | `ZENSTART_TAG` | `latest` |
 | `asset` | `ZENSTART_ASSET` | `*paperclip*.jar` |
 | `server.jar` | `ZENSTART_SERVER_JAR` | `canvas-server/canvas.jar` |
+| `server.dir` | `ZENSTART_SERVER_DIR` | server jar's folder (default: `canvas-server`) |
 | `java.path` | `ZENSTART_JAVA` | current JVM's `java` (or `zenstart_jdk/bin/java` when `jdk.url` is set) |
 | `jdk.url` | `ZENSTART_JDK_URL` | Amazon Corretto 25 `latest` URL (mandatory vendor; `none` disables provisioning) |
 | `jdk.sha256` | `ZENSTART_JDK_SHA256` | _(empty)_ — optional pin; empty follows the URL as-is (no pin) |

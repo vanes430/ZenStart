@@ -6,6 +6,9 @@ repo: vanes430/Canvas
 tag: latest
 asset: "*paperclip*.jar"
 server-jar: canvas-server/canvas.jar
+# Working directory of the server child: world/plugins/config/server.properties
+# all live here, beside canvas.jar (like cd canvas-server && java -jar canvas.jar).
+server-dir: canvas-server
 # java-path: /opt/graalvm-25/bin/java
 # Mandatory portable JDK: Amazon Corretto 25, auto-provisioned into
 # ./zenstart_jdk on first launch (use when the panel image's Java is not the
