@@ -46,33 +46,34 @@ public final class Updater {
     }
 
     /**
-     * Ensures {@code cfg.serverJar} matches the wanted release asset.
+     * Ensures {@code t.serverJar()} matches the wanted release asset.
      * Downloads + verifies + swaps atomically when the local hash differs.
      * Never destroys a working existing jar on failure.
      */
-    public void ensureUpdated() throws IOException, InterruptedException {
-        Path target = cfg.serverJar;
+    public void ensureUpdated(Config.Target t) throws IOException, InterruptedException {
+        Path target = t.serverJar();
+        String p = "[" + t.name() + "] ";
         if (cfg.skipUpdate) {
             if (!Files.isRegularFile(target)) {
                 throw new IOException("skip-update set but server jar does not exist: " + target);
             }
-            log("update check skipped (skip.update), using existing " + target.getFileName());
+            log(p + "update check skipped (skip.update), using existing " + target.getFileName());
             return;
         }
 
-        Asset asset = fetchAsset();
-        log("release " + cfg.repo + "@" + cfg.tag + " asset: " + asset.name());
+        Asset asset = fetchAsset(t);
+        log(p + "release " + t.repo() + "@" + t.tag() + " asset: " + asset.name());
         String expected = asset.sha256();
 
         if (Files.isRegularFile(target)) {
             String local = sha256(target);
             if (expected != null && expected.equalsIgnoreCase(local)) {
-                log("already up to date (" + shortHash(local) + "), skipping download");
+                log(p + "already up to date (" + shortHash(local) + "), skipping download");
                 return;
             }
-            log("update available (local " + shortHash(local) + " -> " + shortHash(expected) + ")");
+            log(p + "update available (local " + shortHash(local) + " -> " + shortHash(expected) + ")");
         } else {
-            log("no local server jar yet, downloading " + asset.name());
+            log(p + "no local server jar yet, downloading " + asset.name());
         }
 
         Path dir = target.toAbsolutePath().getParent();
@@ -82,7 +83,7 @@ public final class Updater {
         Path temp = target.resolveSibling(target.getFileName() + ".zenpart");
         Files.deleteIfExists(temp);
 
-        log("downloading " + asset.url());
+        log(p + "downloading " + asset.url());
         HttpRequest req = HttpRequest.newBuilder(URI.create(asset.url()))
                 .timeout(Duration.ofMinutes(10))
                 .header("User-Agent", "ZenStart/1.0")
@@ -101,26 +102,25 @@ public final class Updater {
                 throw new IOException("SHA-256 mismatch for " + asset.name()
                         + " (expected " + expected + ", got " + got + "); keeping existing jar");
             }
-            log("SHA-256 verified (" + shortHash(got) + ")");
+            log(p + "SHA-256 verified (" + shortHash(got) + ")");
         } else {
-            log("WARN: release carries no digest, cannot verify authenticity; downloaded SHA-256 = " + got);
+            log(p + "WARN: release carries no digest, cannot verify authenticity; downloaded SHA-256 = " + got);
         }
 
         if (cfg.keepBackup && Files.isRegularFile(target)) {
             Path prev = target.resolveSibling(target.getFileName() + ".prev");
             Files.copy(target, prev, StandardCopyOption.REPLACE_EXISTING);
-            log("previous jar kept as " + prev.getFileName());
+            log(p + "previous jar kept as " + prev.getFileName());
         }
         try {
             Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException e) {
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
         }
-        log("installed " + target.getFileName() + " (" + Files.size(target) + " bytes, sha256 " + shortHash(got) + ")");
+        log(p + "installed " + target.getFileName() + " (" + Files.size(target) + " bytes, sha256 " + shortHash(got) + ")");
     }
 
-    private Asset fetchAsset() throws IOException, InterruptedException {
-        String api = "https://api.github.com/repos/" + cfg.repo + "/releases/tags/" + cfg.tag;
+    private HttpResponse<String> getReleaseJson(String api) throws IOException, InterruptedException {
         HttpRequest.Builder rb = HttpRequest.newBuilder(URI.create(api))
                 .timeout(Duration.ofSeconds(30))
                 .header("User-Agent", "ZenStart/1.0")
@@ -129,18 +129,76 @@ public final class Updater {
         if (cfg.githubToken != null) {
             rb.header("Authorization", "Bearer " + cfg.githubToken);
         }
-        HttpResponse<String> resp = http.send(rb.GET().build(), HttpResponse.BodyHandlers.ofString());
+        return http.send(rb.GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private Asset fetchDirectAsset(Config.Target t) {
+        String sha = t.directSha256();
+        String name = directAssetName(t.directUrl());
+        String metaUrl = metadataUrlFor(t.directUrl());
+        if (metaUrl != null) {
+            try {
+                HttpResponse<String> resp = getReleaseJson(metaUrl);
+                if (resp.statusCode() == 200 && resp.body() != null) {
+                    String body = resp.body();
+                    int at = body.indexOf("\"standalone\"");
+                    String seg = at >= 0 ? body.substring(at, Math.min(body.length(), at + 600)) : "";
+                    Matcher nm = Pattern.compile("\"name\"\\s*:\\s*\"([^\"]+)\"").matcher(seg);
+                    if (nm.find()) {
+                        name = nm.group(1);
+                    }
+                    if (sha == null) {
+                        Matcher sm = Pattern.compile("\"sha256\"\\s*:\\s*\"([0-9a-fA-F]{64})\"").matcher(seg);
+                        if (sm.find()) {
+                            sha = sm.group(1).toLowerCase(Locale.ROOT);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log("WARN could not fetch direct-source metadata checksum: " + e.getMessage());
+            }
+        }
+        return new Asset(name, t.directUrl(), sha);
+    }
+
+    private static String directAssetName(String url) {
+        String last = url.substring(url.lastIndexOf('/') + 1);
+        int q = last.indexOf('?');
+        if (q >= 0) {
+            last = last.substring(0, q);
+        }
+        return last.toLowerCase(Locale.ROOT).endsWith(".jar") ? last : "geyser-standalone.jar";
+    }
+
+    private static String metadataUrlFor(String directUrl) {
+        int i = directUrl.indexOf("/downloads/standalone");
+        return i >= 0 ? directUrl.substring(0, i) : null;
+    }
+
+    private Asset fetchAsset(Config.Target t) throws IOException, InterruptedException {
+        if (t.directUrl() != null) {
+            return fetchDirectAsset(t);
+        }
+        String api = "https://api.github.com/repos/" + t.repo() + "/releases/tags/" + t.tag();
+        HttpResponse<String> resp = getReleaseJson(api);
+        if (resp.statusCode() == 404 && t.tag().equalsIgnoreCase("latest")) {
+            // No rolling "latest" tag in this repo (e.g. Velocity-CTD tags
+            // builds as build-NNN): fall back to the newest-release endpoint.
+            log("[" + t.name() + "] no release tagged 'latest' in " + t.repo() + ", falling back to newest release");
+            String latestApi = "https://api.github.com/repos/" + t.repo() + "/releases/latest";
+            resp = getReleaseJson(latestApi);
+        }
         if (resp.statusCode() != 200) {
             String body = resp.body() == null ? "" : resp.body().replaceAll("\\s+", " ").trim();
             if (body.length() > 240) {
                 body = body.substring(0, 240) + "...";
             }
-            throw new IOException("GitHub API HTTP " + resp.statusCode() + " for " + cfg.repo + "@" + cfg.tag + ": " + body);
+            throw new IOException("GitHub API HTTP " + resp.statusCode() + " for " + t.repo() + "@" + t.tag() + ": " + body);
         }
-        return selectAsset(resp.body());
+        return selectAsset(resp.body(), t);
     }
 
-    private Asset selectAsset(String json) throws IOException {
+    private Asset selectAsset(String json, Config.Target t) throws IOException {
         int assetsAt = json.indexOf("\"assets\"");
         String scope = assetsAt >= 0 ? json.substring(assetsAt) : json;
 
@@ -175,14 +233,14 @@ public final class Updater {
             jars.add(new Asset(name, um.group(1), digest));
         }
         if (jars.isEmpty()) {
-            throw new IOException("no .jar asset found in release " + cfg.repo + "@" + cfg.tag);
+            throw new IOException("no .jar asset found in release " + t.repo() + "@" + t.tag());
         }
-        List<Asset> matching = jars.stream().filter(a -> globMatch(cfg.assetPattern, a.name())).toList();
+        List<Asset> matching = jars.stream().filter(a -> globMatch(t.assetPattern(), a.name())).toList();
         if (matching.size() == 1) {
             return matching.get(0);
         }
         if (matching.isEmpty() && jars.size() == 1) {
-            log("WARN: single jar asset does not match pattern '" + cfg.assetPattern + "', using it anyway: " + jars.get(0).name());
+            log("WARN: single jar asset does not match pattern '" + t.assetPattern() + "', using it anyway: " + jars.get(0).name());
             return jars.get(0);
         }
         List<Asset> pool = matching.isEmpty() ? jars : matching;
@@ -190,7 +248,7 @@ public final class Updater {
         for (Asset a : pool) {
             names.append(a.name()).append(' ');
         }
-        throw new IOException("cannot pick a unique jar asset for pattern '" + cfg.assetPattern + "'. Candidates: " + names.toString().trim());
+        throw new IOException("cannot pick a unique jar asset for pattern '" + t.assetPattern() + "'. Candidates: " + names.toString().trim());
     }
 
     static boolean globMatch(String pattern, String value) {

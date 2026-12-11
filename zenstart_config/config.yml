@@ -2,6 +2,9 @@
 # JVM flags for the child server live in flags.txt next to this file.
 # Precedence: -Dzenstart.* > ZENSTART_* env > this file > defaults.
 
+# Target server(s): canvas (default) | velocity | geyser | all (all three at once)
+mode: canvas
+
 repo: vanes430/Canvas
 tag: latest
 asset: "*paperclip*.jar"
@@ -9,6 +12,26 @@ server-jar: canvas-server/canvas.jar
 # Working directory of the server child: world/plugins/config/server.properties
 # all live here, beside canvas.jar (like cd canvas-server && java -jar canvas.jar).
 server-dir: canvas-server
+
+# Velocity mode instead (same tidy layout, its own velocity/ folder):
+# mode: velocity
+# velocity-repo: GemstoneGG/Velocity-CTD
+# velocity-tag: latest
+# velocity-asset: "*fatjar*.jar"
+# velocity-jar: velocity/velocity.jar
+# velocity-dir: velocity
+#
+# All three at once from a fresh start (Canvas + Velocity + Geyser, each in
+# its own folder, sharing the one provisioned JDK; the global touch file
+# restarts all of them, zenstart-<target>.restart only that one):
+# mode: all
+#
+# Geyser standalone mode instead (same tidy layout, its own geyser/ folder;
+# downloads directly from GeyserMC, checksum taken from build metadata):
+# mode: geyser
+# geyser-url: https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/standalone
+# geyser-jar: geyser/geyser.jar
+# geyser-dir: geyser
 # java-path: /path/to/java  (optional: explicit java binary; default = provisioned JDK in zenstart_jdk/, else the launcher JVM's java)
 # Mandatory portable JDK: Amazon Corretto 25, auto-provisioned into
 # ./zenstart_jdk on first launch (use when the panel image's Java is not the

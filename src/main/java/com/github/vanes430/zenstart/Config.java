@@ -38,6 +38,11 @@ public final class Config {
     public static final String DEFAULT_JDK_URL =
             "https://corretto.aws/downloads/latest/amazon-corretto-25-x64-linux-jdk.tar.gz";
 
+    /** Default direct-download source for geyser mode: GeyserMC latest standalone build. */
+    public static final String DEFAULT_GEYSER_URL =
+            "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/standalone";
+
+    public final String mode;
     public final String repo;
     public final String tag;
     public final String assetPattern;
@@ -55,11 +60,20 @@ public final class Config {
     public final Path restartFile;
     public final int stopTimeoutSeconds;
     public final String githubToken; // nullable, env-only
+    public final String directUrl; // nullable: direct jar download URL (geyser mode default); overrides GitHub lookup when set
+    public final String directSha256; // nullable: optional pin for the direct download
     public final String jdkUrl; // nullable: portable JDK tar.gz to auto-provision into the volume
     public final String jdkSha256; // nullable: expected tarball SHA-256 (sidecar .sha256 tried when null)
     public final Path jdkDir;
+    public final List<Target> targets;
+
+    /** One supervised server target (canvas / velocity / geyser). */
+    public record Target(String name, String repo, String tag, String assetPattern,
+                         Path serverJar, Path serverDir, String directUrl, String directSha256) {
+    }
 
     private Config(Builder b) {
+        this.mode = b.mode;
         this.repo = b.repo;
         this.tag = b.tag;
         this.assetPattern = b.assetPattern;
@@ -77,9 +91,12 @@ public final class Config {
         this.restartFile = b.restartFile;
         this.stopTimeoutSeconds = b.stopTimeoutSeconds;
         this.githubToken = b.githubToken;
+        this.directUrl = b.directUrl;
+        this.directSha256 = b.directSha256;
         this.jdkUrl = b.jdkUrl;
         this.jdkSha256 = b.jdkSha256;
         this.jdkDir = b.jdkDir;
+        this.targets = b.targets;
     }
 
     public static Config load(String[] args) {
@@ -91,20 +108,28 @@ public final class Config {
         Map<String, String> file = loadFileLayer(configDir);
         List<String> flagsFileTokens = loadFlagsFile(configDir); // null when flags.txt absent
 
-        b.repo = pick(file, "repo", "ZENSTART_REPO", "vanes430/Canvas");
-        b.tag = pick(file, "tag", "ZENSTART_TAG", "latest");
-        b.assetPattern = pick(file, "asset", "ZENSTART_ASSET", "*paperclip*.jar");
-        b.serverJar = Path.of(pick(file, "server.jar", "ZENSTART_SERVER_JAR", "canvas-server/canvas.jar")).toAbsolutePath().normalize();
-        // Child working directory: explicit server-dir > the jar's own folder
-        // (default canvas-server/), so world/plugins/config live beside the jar
-        // exactly like a manual "cd canvas-server && java -jar canvas.jar".
-        String explicitServerDir = pickNullable(file, "server.dir", "ZENSTART_SERVER_DIR");
-        if (explicitServerDir != null) {
-            b.serverDir = Path.of(explicitServerDir).toAbsolutePath().normalize();
-        } else {
-            Path parent = b.serverJar.getParent();
-            b.serverDir = parent != null ? parent : Path.of(".").toAbsolutePath().normalize();
+        String modeRaw = pick(file, "mode", "ZENSTART_MODE", "canvas").toLowerCase(Locale.ROOT);
+        if (!modeRaw.equals("canvas") && !modeRaw.equals("velocity") && !modeRaw.equals("geyser") && !modeRaw.equals("all")) {
+            log("WARN: unknown mode '" + modeRaw + "', defaulting to canvas");
+            modeRaw = "canvas";
         }
+        b.mode = modeRaw;
+        List<Target> resolved;
+        if (modeRaw.equals("all")) {
+            resolved = List.of(resolveTarget(file, "canvas"), resolveTarget(file, "velocity"), resolveTarget(file, "geyser"));
+        } else {
+            resolved = List.of(resolveTarget(file, modeRaw));
+        }
+        b.targets = resolved;
+        // Flat fields mirror the primary (first) target for single-mode callers/logs.
+        Target primary = resolved.get(0);
+        b.repo = primary.repo();
+        b.tag = primary.tag();
+        b.assetPattern = primary.assetPattern();
+        b.serverJar = primary.serverJar();
+        b.serverDir = primary.serverDir();
+        b.directUrl = primary.directUrl();
+        b.directSha256 = primary.directSha256();
         String jdkRaw = pickNullable(file, "jdk.url", "ZENSTART_JDK_URL");
         if (jdkRaw != null && (jdkRaw.equalsIgnoreCase("none") || jdkRaw.equalsIgnoreCase("off")
                 || jdkRaw.equalsIgnoreCase("disabled") || jdkRaw.equalsIgnoreCase("system"))) {
@@ -312,6 +337,81 @@ public final class Config {
         return def;
     }
 
+    private static Target resolveTarget(Map<String, String> file, String targetMode) {
+        String repo = pickTarget(file, targetMode, "velocity.repo", "geyser.repo", "repo",
+                "ZENSTART_VELOCITY_REPO", "ZENSTART_GEYSER_REPO", "ZENSTART_REPO",
+                "vanes430/Canvas", "GemstoneGG/Velocity-CTD", "download.geysermc.org");
+        String tag = pickTarget(file, targetMode, "velocity.tag", "geyser.tag", "tag",
+                "ZENSTART_VELOCITY_TAG", "ZENSTART_GEYSER_TAG", "ZENSTART_TAG",
+                "latest", "latest", "latest");
+        String asset = pickTarget(file, targetMode, "velocity.asset", "geyser.asset", "asset",
+                "ZENSTART_VELOCITY_ASSET", "ZENSTART_GEYSER_ASSET", "ZENSTART_ASSET",
+                "*paperclip*.jar", "*fatjar*.jar", "*standalone*.jar");
+        Path jar = Path.of(pickTarget(file, targetMode, "velocity.jar", "geyser.jar", "server.jar",
+                "ZENSTART_VELOCITY_JAR", "ZENSTART_GEYSER_JAR", "ZENSTART_SERVER_JAR",
+                "canvas-server/canvas.jar", "velocity/velocity.jar", "geyser/geyser.jar")).toAbsolutePath().normalize();
+        // Child working directory: explicit dir (velocity-dir/geyser-dir/server-dir) > the jar's own folder,
+        // so data lives beside the jar exactly like a manual "cd <dir> && java -jar <jar>".
+        String explicitDir = pickTargetNullable(file, targetMode, "velocity.dir", "geyser.dir", "server.dir",
+                "ZENSTART_VELOCITY_DIR", "ZENSTART_GEYSER_DIR", "ZENSTART_SERVER_DIR");
+        Path dir = explicitDir != null
+                ? Path.of(explicitDir).toAbsolutePath().normalize()
+                : (jar.getParent() != null ? jar.getParent() : Path.of(".").toAbsolutePath().normalize());
+        // Direct-download source (geyser default; generic source.url works for any target).
+        String directUrl = pickTargetNullable(file, targetMode, null, "geyser.url", "source.url",
+                null, "ZENSTART_GEYSER_URL", "ZENSTART_SOURCE_URL");
+        if (directUrl == null && targetMode.equals("geyser")) {
+            directUrl = DEFAULT_GEYSER_URL;
+        }
+        String directSha = pickTargetNullable(file, targetMode, null, "geyser.sha256", "source.sha256",
+                null, "ZENSTART_GEYSER_SHA256", "ZENSTART_SOURCE_SHA256");
+        return new Target(targetMode, repo, tag, asset, jar, dir, directUrl, directSha);
+    }
+
+    private static String pickTarget(Map<String, String> file, String mode, String velKey, String geyserKey, String genericKey,
+                                     String velEnv, String geyserEnv, String genericEnv,
+                                     String defCanvas, String defVelocity, String defGeyser) {
+        String v = lookupTarget(file, mode, velKey, geyserKey, genericKey, velEnv, geyserEnv, genericEnv);
+        if (v != null) {
+            return v;
+        }
+        return switch (mode) {
+            case "velocity" -> defVelocity;
+            case "geyser" -> defGeyser;
+            default -> defCanvas;
+        };
+    }
+
+    private static String pickTargetNullable(Map<String, String> file, String mode, String velKey, String geyserKey, String genericKey,
+                                             String velEnv, String geyserEnv, String genericEnv) {
+        return lookupTarget(file, mode, velKey, geyserKey, genericKey, velEnv, geyserEnv, genericEnv);
+    }
+
+    private static String lookupTarget(Map<String, String> file, String mode, String velKey, String geyserKey, String genericKey,
+                                       String velEnv, String geyserEnv, String genericEnv) {
+        String specificKey = mode.equals("velocity") ? velKey : mode.equals("geyser") ? geyserKey : null;
+        String specificEnv = mode.equals("velocity") ? velEnv : mode.equals("geyser") ? geyserEnv : null;
+        String v;
+        if (specificKey != null) {
+            v = System.getProperty("zenstart." + specificKey);
+            if (v != null && !v.isBlank()) return v.trim();
+        }
+        v = System.getProperty("zenstart." + genericKey);
+        if (v != null && !v.isBlank()) return v.trim();
+        if (specificEnv != null) {
+            v = System.getenv(specificEnv);
+            if (v != null && !v.isBlank()) return v.trim();
+        }
+        v = System.getenv(genericEnv);
+        if (v != null && !v.isBlank()) return v.trim();
+        if (specificKey != null) {
+            v = file.get(specificKey);
+            if (v != null && !v.isBlank()) return v.trim();
+        }
+        v = file.get(genericKey);
+        return (v != null && !v.isBlank()) ? v.trim() : null;
+    }
+
     private static String pickNullable(Map<String, String> file, String key, String env) {
         String sys = System.getProperty("zenstart." + key);
         if (sys != null && !sys.isBlank()) {
@@ -409,6 +509,7 @@ public final class Config {
     }
 
     private static final class Builder {
+        String mode = "canvas";
         String repo;
         String tag;
         String assetPattern;
@@ -426,6 +527,9 @@ public final class Config {
         Path restartFile;
         int stopTimeoutSeconds = 15;
         String githubToken;
+        String directUrl;
+        String directSha256;
+        List<Target> targets = List.of();
         String jdkUrl;
         String jdkSha256;
         Path jdkDir;

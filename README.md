@@ -14,6 +14,8 @@ custom JVM flags.
 | Build | Gradle 9.9.4 (wrapper included) + Java 25 toolchain |
 | Dependencies | none — JDK only (`HttpClient`, Panama-free) |
 | Default upstream | `vanes430/Canvas` release tag `latest`, asset `*paperclip*.jar` |
+| Velocity upstream | `GemstoneGG/Velocity-CTD` release tag `latest`, asset `*fatjar*.jar` (with `mode: velocity`) |
+| Geyser upstream | GeyserMC standalone `latest` download (with `mode: geyser`) |
 
 ## Why
 
@@ -76,7 +78,9 @@ environment (the file lives on the same volume).
   and **all server data** (`world/`, `plugins/`, `config/`,
   `server.properties`, …) live in the `canvas-server/` subfolder.
   ZenStart launches the server with that folder as its working
-  directory — exactly like `cd canvas-server && java -jar canvas.jar` —
+  directory — exactly like `cd canvas-server && java -jar canvas.jar`
+  (velocity: `cd velocity && java -jar velocity.jar`; geyser:
+  `cd geyser && java -jar geyser.jar`) —
   so everything stays together and nothing is written to the root.
   Everything in
   `config.yml` is **container-relative** — never put host paths from the
@@ -130,6 +134,25 @@ Precedence (highest wins): `-Dzenstart.*` system properties →
 defaults to `./zenstart_config` and can be overridden with
 `-Dzenstart.config.dir` / `ZENSTART_CONFIG_DIR`.
 
+`mode` selects the target: `canvas` (default) tracks `vanes430/Canvas`
+`*paperclip*.jar` into `canvas-server/canvas.jar`; `velocity` tracks
+`GemstoneGG/Velocity-CTD` `*fatjar*.jar` into `velocity/velocity.jar` and
+runs it from `velocity/` (`velocity.toml` and `plugins/` live there).
+For `tag: latest`, a rolling `latest` tag is used when the repo has one
+(Canvas); otherwise ZenStart falls back to the repo's newest release
+(Velocity-CTD). `geyser` mode instead downloads the Geyser standalone
+jar directly from download.geysermc.org (checksum taken from Geyser
+build metadata) into `geyser/geyser.jar` and runs it from `geyser/`
+(its `config.yml` lives there). `mode: all` runs **all three at once**
+from a fresh start — Canvas, Velocity and Geyser each in their own
+folder, sharing the one provisioned JDK; the global touch file
+restarts all of them, `zenstart-<target>.restart` restarts just one,
+and console lines broadcast to every server (prefix `canvas:` /
+`velocity:` / `geyser:` to address only one).
+Mode-specific keys (`velocity.repo`, `velocity.tag`, `velocity.asset`,
+`velocity.jar`, `velocity.dir`) override the generic keys in velocity
+mode; generic keys override the mode defaults everywhere.
+
 | Key | Env | Default |
 |---|---|---|
 | `repo` | `ZENSTART_REPO` | `vanes430/Canvas` |
@@ -137,6 +160,16 @@ defaults to `./zenstart_config` and can be overridden with
 | `asset` | `ZENSTART_ASSET` | `*paperclip*.jar` |
 | `server.jar` | `ZENSTART_SERVER_JAR` | `canvas-server/canvas.jar` |
 | `server.dir` | `ZENSTART_SERVER_DIR` | server jar's folder (default: `canvas-server`) |
+| `mode` | `ZENSTART_MODE` | `canvas` (or `velocity` / `geyser` / `all` = all three at once) |
+| `velocity.repo` | `ZENSTART_VELOCITY_REPO` | `GemstoneGG/Velocity-CTD` (velocity mode) |
+| `velocity.tag` | `ZENSTART_VELOCITY_TAG` | `latest` |
+| `velocity.asset` | `ZENSTART_VELOCITY_ASSET` | `*fatjar*.jar` (velocity mode) |
+| `velocity.jar` | `ZENSTART_VELOCITY_JAR` | `velocity/velocity.jar` (velocity mode) |
+| `velocity.dir` | `ZENSTART_VELOCITY_DIR` | `velocity` (velocity mode) |
+| `geyser.url` | `ZENSTART_GEYSER_URL` | GeyserMC latest standalone (geyser mode) |
+| `geyser.sha256` | `ZENSTART_GEYSER_SHA256` | _(empty)_ — optional pin; empty uses build-metadata checksum |
+| `geyser.jar` | `ZENSTART_GEYSER_JAR` | `geyser/geyser.jar` (geyser mode) |
+| `geyser.dir` | `ZENSTART_GEYSER_DIR` | `geyser` (geyser mode) |
 | `java.path` | `ZENSTART_JAVA` | current JVM's `java` (or `zenstart_jdk/bin/java` when `jdk.url` is set) |
 | `jdk.url` | `ZENSTART_JDK_URL` | Amazon Corretto 25 `latest` URL (mandatory vendor; `none` disables provisioning) |
 | `jdk.sha256` | `ZENSTART_JDK_SHA256` | _(empty)_ — optional pin; empty follows the URL as-is (no pin) |
