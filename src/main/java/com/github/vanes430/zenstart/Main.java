@@ -27,9 +27,9 @@ import java.util.regex.Pattern;
  *
  * <p>Modes: {@code canvas}, {@code velocity} and {@code geyser} supervise a
  * single target; {@code all} supervises all three at once (each in its own
- * folder, sharing the one provisioned JDK). In multi-target mode the panel
- * console is fanned out to every child: plain lines broadcast to all servers,
- * while {@code canvas:…} / {@code velocity:…} / {@code geyser:…} address one.
+ * folder, sharing the one provisioned JDK). In multi-target mode every console
+ * line must name its target ({@code canvas list} or {@code canvas:list});
+ * untargeted lines are rejected instead of being broadcast.
  *
  * <p>Each (re)launch first makes sure the target jar matches the wanted
  * release (see {@link Updater}), then spawns the real server as a child
@@ -44,7 +44,7 @@ public final class Main {
     public static final String VERSION = "1.0.0";
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("HH:mm:ss");
-    private static final Pattern ROUTE_RE = Pattern.compile("(?i)^(canvas|velocity|geyser):\\s?(.*)$");
+    private static final Pattern ROUTE_RE = Pattern.compile("(?i)^(canvas|velocity|geyser)(?::|\\s+)\\s*(.*)$");
     private static final Object OUT_LOCK = new Object();
 
     private final AtomicBoolean shuttingDown = new AtomicBoolean(false);
@@ -345,15 +345,20 @@ public final class Main {
             String line;
             while (!shuttingDown.get() && (line = in.readLine()) != null) {
                 Matcher m = ROUTE_RE.matcher(line);
+                if (line.isBlank()) {
+                    continue;
+                }
                 if (m.matches()) {
                     String name = m.group(1).toLowerCase(Locale.ROOT);
-                    if (!sendTo(name, m.group(2))) {
+                    String rest = m.group(2).trim();
+                    if (rest.isEmpty()) {
+                        log("command rejected (empty after target '" + name + "'): type e.g. " + name + " list");
+                    } else if (!sendTo(name, rest)) {
                         log("no alive target named '" + name + "' for routed console line");
                     }
                 } else {
-                    for (ChildState s : states) {
-                        sendLine(s, line);
-                    }
+                    // Never guess a destination: an untargeted line is rejected outright.
+                    log("command rejected (no target): prefix with canvas:/velocity:/geyser: or e.g. canvas list");
                 }
             }
         } catch (IOException ignored) {
@@ -458,8 +463,9 @@ public final class Main {
                   touch zenstart.restart              (all targets)
                   touch zenstart-<target>.restart     (one target: canvas/velocity/geyser)
                 or make a server exit with code 42 (zenstart.restart.exit.code).
-                In mode=all, console lines broadcast to every server; prefix a
-                line with canvas:/velocity:/geyser: to address only one server.
+                In mode=all, console lines are never broadcast: prefix every line
+                with its target (canvas list, velocity:glist, geyser:version);
+                untargeted lines are rejected.
 
                 Configuration (highest wins): -Dzenstart.* > ZENSTART_* env >
                   zenstart_config/flags.txt (JVM flags only) + zenstart_config/config.yml >
